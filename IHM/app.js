@@ -80,7 +80,9 @@ async function decodeImage(dataUrl) {
         if (response.ok) {
             await recordResult(data.type, data.valeur);
             stopLiveDecode();
-        } else if (response.status !== 404) {
+        } else if (response.status === 404) {
+            scanState.textContent = "Aucun code détecté dans l'image";
+        } else {
             showError(data.message || "Analyse impossible");
         }
     } catch {
@@ -155,10 +157,29 @@ function stopBrowserCamera() {
     }
     browserCamera.srcObject = null;
     browserCamera.hidden = true;
+    cameraFeed.src = "";
+    cameraFeed.hidden = true;
     feedPlaceholder.hidden = false;
     cameraState.dataset.state = "waiting";
     cameraLabel.textContent = "Caméra arrêtée";
     feedState.textContent = "Caméra arrêtée";
+}
+
+function showUploadedImagePreview(dataUrl, fileName) {
+    stopLiveDecode();
+    if (browserStream) {
+        for (const track of browserStream.getTracks()) track.stop();
+        browserStream = null;
+    }
+    browserCamera.srcObject = null;
+    browserCamera.hidden = true;
+    cameraFeed.src = dataUrl;
+    cameraFeed.alt = `Aperçu de l'image chargée : ${fileName}`;
+    cameraFeed.hidden = false;
+    feedPlaceholder.hidden = true;
+    cameraState.dataset.state = "waiting";
+    cameraLabel.textContent = "Image chargée";
+    feedState.textContent = "Aperçu de l'image";
 }
 
 async function refreshState() {
@@ -261,15 +282,39 @@ photoInput.addEventListener("change", async () => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
         showError("Sélectionnez une image valide.");
+        photoInput.value = "";
         return;
     }
     if (file.size > 4_000_000) {
         showError("Image trop volumineuse (4 Mo maximum).");
+        photoInput.value = "";
         return;
     }
+    stopLiveDecode();
+    if (browserStream) {
+        for (const track of browserStream.getTracks()) track.stop();
+        browserStream = null;
+    }
+    browserCamera.srcObject = null;
+    browserCamera.hidden = true;
+
+    try {
+        await fetch("/api/stop", { method: "POST" });
+    } catch {
+        // La prévisualisation reste utilisable même si l'arrêt du flux échoue.
+    }
+    await refreshState();
+
+    cameraState.dataset.state = "waiting";
+    cameraLabel.textContent = "Analyse de l'image";
     const reader = new FileReader();
-    reader.onload = () => decodeImage(reader.result);
+    reader.onload = () => {
+        showUploadedImagePreview(reader.result, file.name);
+        scanState.textContent = "Analyse de l'image…";
+        decodeImage(reader.result);
+    };
     reader.readAsDataURL(file);
+    photoInput.value = "";
 });
 
 copyButton.addEventListener("click", async () => {
