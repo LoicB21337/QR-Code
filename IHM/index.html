@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141916" />
+    <title>Lecteur de codes</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="workspace">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Lecteur de codes, accueil">
+          <span class="brand-mark" aria-hidden="true"
+            ><i></i><i></i><i></i
+          ></span>
+          <span>LECTEUR<span class="brand-sub">VISION / 01</span></span>
+        </a>
+        <div class="camera-state" id="camera-state" data-state="waiting">
+          <span class="state-light" aria-hidden="true"></span>
+          <span id="camera-label">Connexion caméra</span>
+        </div>
+      </header>
+
+      <section class="content" aria-label="Lecteur de codes">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">POSTE DE LECTURE <span>·</span> 01</p>
+            <h1>Lecture caméra</h1>
+          </div>
+          <span class="live-tag"><span></span> FLUX EN DIRECT</span>
+        </div>
+
+        <div class="monitor">
+          <img
+            id="camera-feed"
+            src="/video.mjpg"
+            alt="Flux vidéo de la caméra"
+          />
+          <div class="feed-placeholder" id="feed-placeholder">
+            <span class="placeholder-mark" aria-hidden="true"></span>
+            <span id="feed-state">Caméra arrêtée</span>
+          </div>
+          <div class="monitor-overlay" aria-hidden="true">
+            <span>CAM 01</span><span>640 × 480</span>
+          </div>
+          <span class="viewfinder viewfinder-tl" aria-hidden="true"></span>
+          <span class="viewfinder viewfinder-tr" aria-hidden="true"></span>
+          <span class="viewfinder viewfinder-bl" aria-hidden="true"></span>
+          <span class="viewfinder viewfinder-br" aria-hidden="true"></span>
+        </div>
+
+        <div class="control-row">
+          <div class="scan-controls">
+            <button
+              id="start-button"
+              class="button button-primary"
+              type="button"
+            >
+              <span class="button-icon" aria-hidden="true">▶</span>
+              Démarrer le scan
+            </button>
+            <button
+              id="stop-button"
+              class="button button-secondary"
+              type="button"
+              disabled
+            >
+              Arrêter
+            </button>
+          </div>
+          <p class="scan-state" id="scan-state" aria-live="polite">
+            Prêt à scanner
+          </p>
+        </div>
+
+        <section class="result-section" aria-labelledby="result-title">
+          <div class="result-heading">
+            <h2 id="result-title">Résultat</h2>
+            <span id="result-type" class="result-type">AUCUNE LECTURE</span>
+          </div>
+          <div
+            id="result-box"
+            class="result-box"
+            role="status"
+            aria-live="polite"
+          >
+            <span id="result-value">Le résultat apparaîtra ici.</span>
+            <button
+              id="copy-button"
+              class="copy-button"
+              type="button"
+              aria-label="Copier le résultat"
+              title="Copier le résultat"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8" y="8" width="12" height="12" rx="1.5"></rect>
+                <path
+                  d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </section>
+      </section>
+      <footer>
+        <span>AMBASSADEUR</span><span>LECTURE QR & CODE-BARRES</span>
+      </footer>
+    </main>
+  </body>
+</html>

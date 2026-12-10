@@ -1,0 +1,8 @@
+{
+  "chat.tools.terminal.autoApprove": {
+    "/^cd '/home/loicb/Documents/Cours/iut/Semestre 5/Automatisation' && python - <<'PY'\nfrom pathlib import Path\nimport cv2\nimport numpy as np\n\ndef outline\\(path\\):\n    image = cv2\\.imread\\(str\\(path\\), cv2\\.IMREAD_COLOR\\)\n    gray = cv2\\.cvtColor\\(image, cv2\\.COLOR_BGR2GRAY\\)\n    for scale in \\(1\\.0, 2\\.0, 4\\.0\\):\n        resized = cv2\\.resize\\(gray, None, fx=scale, fy=scale, interpolation=cv2\\.INTER_AREA\\)\n        data, pts, _ = cv2\\.QRCodeDetector\\(\\)\\.detectAndDecode\\(resized\\)\n        if data:\n            print\\(path\\.name, 'detected', scale, 'points', pts\\)\n            return\n    print\\(path\\.name, 'not detected at multiples'\\)\n\nfor p in sorted\\(Path\\('qr'\\)\\.iterdir\\(\\)\\):\n    if p\\.suffix\\.lower\\(\\) in \\{'\\.jpg', '\\.jpeg', '\\.png'\\}:\n        outline\\(p\\)\nPY$/": {
+      "approve": true,
+      "matchCommandLine": true
+    }
+  }
+}
