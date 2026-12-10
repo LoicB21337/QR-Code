@@ -21,3 +21,10 @@ def test_ean13_checksum():
     assert MODULE.is_valid_ean13("4006381333931")
     assert not MODULE.is_valid_ean13("4006381333932")
     assert not MODULE.is_valid_ean13("123")
+
+
+def test_invalid_image_payload_is_not_decoded():
+    image = MODULE.np.zeros((20, 20, 3), dtype=MODULE.np.uint8)
+    code_type, value = MODULE.decode_image(image)
+    assert code_type is None
+    assert value is None

@@ -6,11 +6,14 @@ import os
 import sys
 import threading
 import time
+import base64
+import binascii
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
 import cv2
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from job.barcode_reader import decode_barcode
@@ -41,6 +44,40 @@ def normalize_qr(value: str) -> str | None:
     return value
 
 
+def decode_image(frame: np.ndarray) -> tuple[str | None, str | None]:
+    qr_detector = cv2.QRCodeDetector()
+    qr_value = decode_qr_code(frame, preprocess=False, detector=qr_detector)
+    normalized = normalize_qr(qr_value) if qr_value is not None else None
+    if normalized is not None:
+        return "QR code", normalized
+
+    barcode_value = decode_barcode(frame, preprocess=False)
+    if barcode_value is not None:
+        if is_valid_ean13(barcode_value):
+            return "Code-barres", barcode_value
+        return "INVALID_EAN13", None
+
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+    binary = cv2.threshold(
+        clahe,
+        0,
+        255,
+        cv2.THRESH_BINARY + cv2.THRESH_OTSU,
+    )[1]
+    qr_value = decode_qr_code(binary, preprocess=False, detector=qr_detector)
+    normalized = normalize_qr(qr_value) if qr_value is not None else None
+    if normalized is not None:
+        return "QR code", normalized
+
+    barcode_value = decode_barcode(binary, preprocess=False)
+    if barcode_value is not None:
+        if is_valid_ean13(barcode_value):
+            return "Code-barres", barcode_value
+        return "INVALID_EAN13", None
+    return None, None
+
+
 class CameraScanner:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -57,15 +94,8 @@ class CameraScanner:
         with self.lock:
             if self.scanning:
                 return False, {"code": "SCAN_ALREADY_RUNNING", "message": "Un scan est déjà en cours"}, 409
-            if not self.camera_ready and self.result is None:
-                test_camera = cv2.VideoCapture(CAMERA_INDEX)
-                opened = test_camera.isOpened()
-                test_camera.release()
-                if not opened:
-                    return False, {"code": "CAMERA_UNAVAILABLE", "message": "Caméra indisponible"}, 503
             self.result = None
             self.scanning = True
-            self.request.set()
         return True, {"started": True}, 200
 
     def stop(self) -> dict:
@@ -192,6 +222,43 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(payload, status)
         elif path == "/stop":
             self.send_json(scanner.stop())
+        elif path == "/decode":
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 5_000_000:
+                self.send_json({"code": "INVALID_REQUEST", "message": "Image invalide"}, 400)
+                return
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                encoded = payload.get("image", "")
+                if "," in encoded:
+                    encoded = encoded.split(",", 1)[1]
+                raw = base64.b64decode(encoded, validate=True)
+                frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+                if frame is None:
+                    raise ValueError("invalid image")
+            except (json.JSONDecodeError, ValueError, binascii.Error):
+                self.send_json({"code": "INVALID_REQUEST", "message": "Image invalide"}, 400)
+                return
+
+            code_type, value = decode_image(frame)
+            if code_type == "INVALID_EAN13":
+                self.send_json({
+                    "code": "INVALID_EAN13",
+                    "message": "Le code-barres EAN13 est invalide",
+                }, 400)
+            elif code_type is None:
+                self.send_json({
+                    "code": "NO_RESULT",
+                    "message": "Aucune lecture trouvée",
+                }, 404)
+            else:
+                result = {
+                    "type": code_type,
+                    "valeur": value,
+                    "cle": f"{code_type}:{value}",
+                }
+                scanner.set_result(code_type, value)
+                self.send_json(result)
         else:
             self.send_json({"code": "UNKNOWN_COMMAND", "message": "Commande inconnue"}, 404)
 

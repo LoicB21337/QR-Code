@@ -35,3 +35,6 @@ request "EAN13 déjà connu" "200" -X POST "$BASE_URL/api/codes" \
   -d '{"type":"Code-barres","value":"4006381333931"}'
 request "liste paginée" "200" "$BASE_URL/api/codes?page=1&taillePage=20"
 request "valeur trop longue" "400" "$BASE_URL/api/codes?valeur=$(printf 'x%.0s' $(seq 1 2001))"
+request "image invalide" "400" -X POST "$BASE_URL/api/decode" \
+  -H 'Content-Type: application/json' \
+  -d '{"image":"not-base64"}'

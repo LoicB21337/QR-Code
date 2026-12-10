@@ -42,7 +42,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(data, status)
         elif path.path == "/api/codes":
             query = urlencode({key: values[0] for key, values in parse_qs(path.query).items()})
-            separator = "&" if query else ""
             status, data = http_json("GET", f"{DATA_ACCESS_URL}/codes?{query}" if query else f"{DATA_ACCESS_URL}/codes")
             self.send_json(data, status)
         elif path.path.startswith("/api/codes/"):
@@ -62,6 +61,14 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(length) or b"{}")
             status, data = http_json("POST", f"{DATA_ACCESS_URL}/codes", payload)
+            self.send_json(data, status)
+        elif path == "/api/decode":
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 5_000_000:
+                self.send_json({"code": "INVALID_REQUEST", "message": "Image invalide"}, 400)
+                return
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            status, data = http_json("POST", f"{DATA_PROCESS_URL}/decode", payload)
             self.send_json(data, status)
         else:
             self.send_json({"code": "UNKNOWN_COMMAND", "message": "Commande inconnue"}, 404)

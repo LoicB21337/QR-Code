@@ -46,10 +46,6 @@ services:
     build:
       context: .
       dockerfile: data-process/Dockerfile
-    environment:
-      CAMERA_INDEX: "${CAMERA_INDEX:-0}"
-    devices:
-      - "${CAMERA_DEVICE:-/dev/null}:${CAMERA_DEVICE:-/dev/null}"
     networks:
       - front
     expose:

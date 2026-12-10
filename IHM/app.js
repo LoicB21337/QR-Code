@@ -1,4 +1,6 @@
 const cameraFeed = document.querySelector("#camera-feed");
+const browserCamera = document.querySelector("#browser-camera");
+const cameraCanvas = document.querySelector("#camera-canvas");
 const feedPlaceholder = document.querySelector("#feed-placeholder");
 const feedState = document.querySelector("#feed-state");
 const cameraState = document.querySelector("#camera-state");
@@ -6,6 +8,7 @@ const cameraLabel = document.querySelector("#camera-label");
 const scanState = document.querySelector("#scan-state");
 const startButton = document.querySelector("#start-button");
 const stopButton = document.querySelector("#stop-button");
+const photoInput = document.querySelector("#photo-input");
 const resultValue = document.querySelector("#result-value");
 const resultType = document.querySelector("#result-type");
 const copyButton = document.querySelector("#copy-button");
@@ -21,6 +24,9 @@ const historyPageLabel = document.querySelector("#history-page");
 let currentResult = "";
 let recordedResult = "";
 let historyPage = 1;
+let browserStream = null;
+let liveDecodeTimer = null;
+let decoding = false;
 
 function showError(message) {
     scanState.textContent = message;
@@ -37,6 +43,124 @@ async function readJson(response) {
     }
 }
 
+async function recordResult(type, value) {
+    if (!value || value === recordedResult) return;
+    recordedResult = value;
+    currentResult = value;
+    resultValue.textContent = value;
+    resultType.textContent = type.toLocaleUpperCase("fr-FR");
+    resultType.classList.add("has-result");
+    copyButton.disabled = false;
+    scanState.textContent = "Code détecté";
+
+    try {
+        const response = await fetch("/api/codes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type, value })
+        });
+        const data = await readJson(response);
+        if (!response.ok) showError(data.message || "Enregistrement impossible");
+        await loadHistory();
+    } catch {
+        showError("Le serveur est injoignable");
+    }
+}
+
+async function decodeImage(dataUrl) {
+    if (decoding) return;
+    decoding = true;
+    try {
+        const response = await fetch("/api/decode", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image: dataUrl })
+        });
+        const data = await readJson(response);
+        if (response.ok) {
+            await recordResult(data.type, data.valeur);
+            stopLiveDecode();
+        } else if (response.status !== 404) {
+            showError(data.message || "Analyse impossible");
+        }
+    } catch {
+        showError("Le serveur est injoignable");
+    } finally {
+        decoding = false;
+    }
+}
+
+function canvasImageDataUrl() {
+    if (!browserCamera.videoWidth || !browserCamera.videoHeight) return null;
+    cameraCanvas.width = browserCamera.videoWidth;
+    cameraCanvas.height = browserCamera.videoHeight;
+    const context = cameraCanvas.getContext("2d");
+    context.drawImage(browserCamera, 0, 0, cameraCanvas.width, cameraCanvas.height);
+    return cameraCanvas.toDataURL("image/jpeg", 0.82);
+}
+
+function startLiveDecode() {
+    stopLiveDecode();
+    liveDecodeTimer = window.setInterval(() => {
+        if (!document.hidden) {
+            const image = canvasImageDataUrl();
+            if (image) decodeImage(image);
+        }
+    }, 650);
+}
+
+function stopLiveDecode() {
+    if (liveDecodeTimer) {
+        window.clearInterval(liveDecodeTimer);
+        liveDecodeTimer = null;
+    }
+}
+
+async function startBrowserCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+        showError("Caméra navigateur indisponible. Chargez une photo.");
+        cameraState.dataset.state = "waiting";
+        cameraLabel.textContent = "Caméra non disponible";
+        return false;
+    }
+    try {
+        browserStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+        });
+        browserCamera.srcObject = browserStream;
+        await browserCamera.play();
+        browserCamera.hidden = false;
+        feedPlaceholder.hidden = true;
+        cameraFeed.hidden = true;
+        cameraState.dataset.state = "ready";
+        cameraLabel.textContent = "Caméra connectée";
+        feedState.textContent = "Caméra du navigateur";
+        startLiveDecode();
+        return true;
+    } catch (error) {
+        browserCamera.hidden = true;
+        cameraState.dataset.state = "waiting";
+        cameraLabel.textContent = "Autorisation caméra refusée";
+        showError("Autorisation caméra refusée. Chargez une photo.");
+        return false;
+    }
+}
+
+function stopBrowserCamera() {
+    stopLiveDecode();
+    if (browserStream) {
+        for (const track of browserStream.getTracks()) track.stop();
+        browserStream = null;
+    }
+    browserCamera.srcObject = null;
+    browserCamera.hidden = true;
+    feedPlaceholder.hidden = false;
+    cameraState.dataset.state = "waiting";
+    cameraLabel.textContent = "Caméra arrêtée";
+    feedState.textContent = "Caméra arrêtée";
+}
+
 async function refreshState() {
     try {
         const response = await fetch("/api/state", { cache: "no-store" });
@@ -45,44 +169,11 @@ async function refreshState() {
             showError(state.message || "Le serveur est injoignable");
             return;
         }
-
-        cameraFeed.hidden = !state.cameraReady;
-        feedPlaceholder.hidden = state.cameraReady;
-        feedState.textContent = state.scanning ? "Ouverture de la caméra" : "Caméra arrêtée";
-        cameraState.dataset.state = state.cameraReady ? "ready" : "waiting";
-        cameraLabel.textContent = state.cameraReady ? "Caméra connectée" : "Caméra arrêtée";
-        scanState.textContent = state.scanning
-            ? state.cameraReady ? "Lecture en cours" : "Ouverture caméra"
-            : state.result ? "Code détecté" : "Prêt à scanner";
-        startButton.disabled = !state.canStart;
-        stopButton.disabled = !state.scanning;
-
-        if (state.result?.error) {
-            showError(state.result.error.message);
+        if (!browserStream) {
+            cameraFeed.hidden = true;
         }
-
-        const value = state.result?.valeur;
-        if (value && value !== currentResult) {
-            currentResult = value;
-            resultValue.textContent = value;
-            resultType.textContent = state.result.type.toLocaleUpperCase("fr-FR");
-            resultType.classList.add("has-result");
-            copyButton.disabled = false;
-            scanState.textContent = "Code détecté";
-
-            if (value !== recordedResult) {
-                recordedResult = value;
-                fetch("/api/codes", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ type: state.result.type, value })
-                }).then(async response => {
-                    const data = await readJson(response);
-                    if (!response.ok) showError(data.message || "Enregistrement impossible");
-                    await loadHistory();
-                }).catch(() => showError("Le serveur est injoignable"));
-            }
-        }
+        startButton.disabled = state.scanning || !!browserStream;
+        stopButton.disabled = !state.scanning && !browserStream;
     } catch {
         cameraState.dataset.state = "waiting";
         cameraLabel.textContent = "Serveur injoignable";
@@ -114,8 +205,11 @@ async function loadHistory() {
                 const row = document.createElement("article");
                 row.className = "history-item";
                 const date = new Date(item.dateUtc).toLocaleString("fr-FR");
-                row.innerHTML = `<span class="history-type">${item.type}</span><span class="history-value"></span><time>${date}</time><span class="history-count">${item.compteurLectures} lecture(s)</span>`;
+                row.innerHTML = '<span class="history-type"></span><span class="history-value"></span><time></time><span class="history-count"></span>';
+                row.querySelector(".history-type").textContent = item.type;
                 row.querySelector(".history-value").textContent = item.valeur;
+                row.querySelector("time").textContent = date;
+                row.querySelector(".history-count").textContent = `${item.compteurLectures} lecture(s)`;
                 historyList.appendChild(row);
             }
         }
@@ -129,37 +223,53 @@ async function loadHistory() {
 }
 
 startButton.addEventListener("click", async () => {
-    startButton.disabled = true;
     currentResult = "";
     recordedResult = "";
-    resultValue.textContent = "Recherche en cours…";
+    resultValue.textContent = "Autorisation caméra en cours…";
     resultType.textContent = "SCAN ACTIF";
     resultType.classList.remove("has-result");
     copyButton.disabled = true;
+
     try {
         const response = await fetch("/api/start", { method: "POST" });
         const data = await readJson(response);
-        if (!response.ok) showError(data.message || "Scan indisponible");
-        await refreshState();
-    } catch {
-        showError("Le serveur est injoignable");
-    }
-});
-
-stopButton.addEventListener("click", async () => {
-    stopButton.disabled = true;
-    try {
-        const response = await fetch("/api/stop", { method: "POST" });
-        const data = await readJson(response);
-        if (!response.ok) showError(data.message || "Arrêt impossible");
-        await refreshState();
-        if (!currentResult) {
-            resultValue.textContent = "Le résultat apparaîtra ici.";
-            resultType.textContent = "AUCUNE LECTURE";
+        if (!response.ok) {
+            showError(data.message || "Scan indisponible");
+            return;
         }
     } catch {
         showError("Le serveur est injoignable");
+        return;
     }
+
+    await startBrowserCamera();
+    await refreshState();
+});
+
+stopButton.addEventListener("click", async () => {
+    stopBrowserCamera();
+    try {
+        await fetch("/api/stop", { method: "POST" });
+    } catch {
+        showError("Le serveur est injoignable");
+    }
+    await refreshState();
+});
+
+photoInput.addEventListener("change", async () => {
+    const file = photoInput.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+        showError("Sélectionnez une image valide.");
+        return;
+    }
+    if (file.size > 4_000_000) {
+        showError("Image trop volumineuse (4 Mo maximum).");
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => decodeImage(reader.result);
+    reader.readAsDataURL(file);
 });
 
 copyButton.addEventListener("click", async () => {
@@ -190,13 +300,5 @@ historyNext.addEventListener("click", () => {
     loadHistory();
 });
 
-cameraFeed.addEventListener("load", () => {
-    feedPlaceholder.hidden = true;
-});
-cameraFeed.addEventListener("error", () => {
-    feedPlaceholder.hidden = false;
-});
-
 refreshState();
 loadHistory();
-window.setInterval(refreshState, 700);

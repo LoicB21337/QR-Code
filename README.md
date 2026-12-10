@@ -7,12 +7,14 @@ Compose. Le seul port publié sur l’hôte est `8080`.
 
 - Docker Engine ou Docker Desktop avec Docker Compose v2
 - Linux recommandé pour la transmission `/dev/video*`
-- Caméra compatible V4L2
+- Navigateur récent avec webcam ou fichier photo
 - Port `8080` disponible
 
-Sur Docker Desktop, les webcams hôte ne sont pas automatiquement disponibles dans
-la VM du moteur Docker. Sous Linux natif, `/dev/video0` peut être transmis au
-conteneur.
+Sur Docker Desktop, la caméra hôte n’est pas lue directement depuis le conteneur.
+La webcam est demandée au navigateur via `getUserMedia()`. L’application utilise
+`http://localhost:8080`, compatible avec la caméra sur les navigateurs locaux.
+Si l’autorisation est refusée ou si aucun périphérique n’est disponible, l’IHM
+permet de charger une photo depuis le disque ou l’appareil.
 
 ## Configuration
 
@@ -76,6 +78,7 @@ Seul Data Access parle à PostgreSQL. L’IHM ne communique qu’avec nginx.
 | `POST` | `/api/stop` | — | `200` |
 | `GET` | `/video.mjpg` | — | Flux MJPEG |
 | `POST` | `/api/codes` | JSON `{type,value}` | `201` ou `200` |
+| `POST` | `/api/decode` | JSON `{image: "data:image/jpeg;base64,..."} ` | Code détecté |
 | `GET` | `/api/codes` | `valeur`, `type`, `du`, `au`, `page`, `taillePage` | Liste paginée |
 | `GET` | `/api/codes/{id}` | UUID | Code unique |
 
@@ -96,15 +99,12 @@ Les données sont triées du plus récent au plus ancien. Les pages contiennent 
 
 ## Caméra
 
-La caméra est lue côté `data-process`. Le périphérique peut être choisi avec :
+La caméra est capturée par le navigateur et ses images sont envoyées à
+`data-process`. Docker Desktop n’a donc pas besoin d’accéder à `/dev/video*`.
 
-```sh
-CAMERA_DEVICE=/dev/video1 CAMERA_INDEX=1 docker compose up --build -d
-```
-
-Le décodage applique l’ordre QR puis code-barres, sans prétraitement. Après
-10 secondes, il ajoute CLAHE puis seuillage d’Otsu. Seuls les EAN13 valides sont
-acceptés.
+Le décodage applique l’ordre QR puis code-barres, sans prétraitement. Pour une
+photo ou une frame navigateur, CLAHE puis seuillage d’Otsu sont appliqués en
+repli. Seuls les EAN13 valides sont acceptés.
 
 ## Tests
 

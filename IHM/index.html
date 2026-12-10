@@ -35,9 +35,11 @@
         <div class="monitor">
           <img
             id="camera-feed"
-            src="/video.mjpg"
             alt="Flux vidéo de la caméra"
+            hidden
           />
+          <video id="browser-camera" autoplay playsinline muted hidden></video>
+          <canvas id="camera-canvas" hidden></canvas>
           <div class="feed-placeholder" id="feed-placeholder">
             <span class="placeholder-mark" aria-hidden="true"></span>
             <span id="feed-state">Caméra arrêtée</span>
@@ -69,6 +71,10 @@
             >
               Arrêter
             </button>
+            <label class="button button-secondary photo-button" for="photo-input">
+              Charger une photo
+            </label>
+            <input id="photo-input" type="file" accept="image/*" capture="environment" hidden />
           </div>
           <p class="scan-state" id="scan-state" aria-live="polite">
             Prêt à scanner
