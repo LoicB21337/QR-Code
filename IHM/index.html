@@ -104,6 +104,28 @@
             </button>
           </div>
         </section>
+
+        <section class="history-section" aria-labelledby="history-title">
+          <div class="history-heading">
+            <h2 id="history-title">Historique</h2>
+            <div class="history-filters">
+              <input id="history-search" type="search" maxlength="2000" placeholder="Rechercher une valeur" />
+              <select id="history-type">
+                <option value="">Tous les types</option>
+                <option value="QR code">QR code</option>
+                <option value="Code-barres">Code-barres</option>
+              </select>
+              <button id="history-refresh" class="button button-secondary" type="button">Rechercher</button>
+            </div>
+          </div>
+          <div id="history-error" class="history-error" role="alert" hidden></div>
+          <div id="history-list" class="history-list">Chargement…</div>
+          <div class="history-pagination">
+            <button id="history-prev" class="button button-secondary" type="button" disabled>Précédent</button>
+            <span id="history-page">Page 1</span>
+            <button id="history-next" class="button button-secondary" type="button" disabled>Suivant</button>
+          </div>
+        </section>
       </section>
       <footer>
         <span>AMBASSADEUR</span><span>LECTURE QR & CODE-BARRES</span>
